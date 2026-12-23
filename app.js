@@ -246,7 +246,7 @@ let aiFail = "";
 async function aiParse(text) {
   aiFail = "";
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 7000);
+  const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
     const token = await state.user.getIdToken();
     const r = await fetch("/api/parse", {
