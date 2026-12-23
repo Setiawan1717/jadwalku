@@ -76,3 +76,4 @@ dialog::backdrop{background:rgba(43,42,51,.45)}
 .row .static{flex:1;min-width:0;cursor:default}
 .row input[type=checkbox]:disabled{opacity:.4}
 #filters{margin-bottom:12px}
+.notifbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-6px 0 12px}

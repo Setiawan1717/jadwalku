@@ -1,7 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig, SHARED_EMAIL } from "./firebase-config.js";
+import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getMessaging, getToken, deleteToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
+import { firebaseConfig, SHARED_EMAIL, VAPID_KEY } from "./firebase-config.js";
 import { parseSentence, ymd, pad, CATS } from "./parser.js";
 
 const $ = (s) => document.querySelector(s);
@@ -229,7 +230,7 @@ $("#ev-form").addEventListener("submit", async (e) => {
   };
   if (!data.title || !data.date) return;
   try {
-    if (state.editing) await updateDoc(doc(db, "users", state.user.uid, "events", state.editing), data);
+    if (state.editing) await updateDoc(doc(db, "users", state.user.uid, "events", state.editing), { ...data, notif: {} });
     else await addDoc(colRef(), { ...data, owner: state.profile, done: false, createdAt: Date.now() });
     state.selected = data.date;
     state.cursor = toDate(data.date);
@@ -266,5 +267,87 @@ $("#compose").addEventListener("submit", async (e) => {
   openForm(ai || parseSentence(text));
 });
 $("#manual").addEventListener("click", () => openForm({ date: state.selected, category: "Pribadi" }));
+
+/* ---------- pengingat (notifikasi) ---------- */
+const PUSH_KEY = "jadwalku_push_token";
+const pushNote = (t) => { $("#notif-note").textContent = t; };
+let fgListening = false;
+
+async function pushSupported() {
+  try { return "serviceWorker" in navigator && "Notification" in window && (await isSupported()); } catch { return false; }
+}
+const savedToken = () => { try { return localStorage.getItem(PUSH_KEY); } catch { return null; } };
+const setSavedToken = (t) => { try { if (t) localStorage.setItem(PUSH_KEY, t); else localStorage.removeItem(PUSH_KEY); } catch { /* abaikan */ } };
+
+function refreshPushUI() {
+  const on = !!savedToken() && "Notification" in window && Notification.permission === "granted";
+  $("#notif").textContent = on ? "Matikan pengingat" : "Nyalakan pengingat";
+  $("#notif-test").hidden = !on;
+}
+
+async function listenForeground(reg) {
+  if (fgListening) return;
+  fgListening = true;
+  onMessage(getMessaging(app), (p) => {
+    const n = p.notification || {};
+    reg.showNotification(n.title || "Orbit", { body: n.body || "", tag: p.messageId });
+  });
+}
+
+async function enablePush() {
+  if (!VAPID_KEY) { pushNote("Kunci VAPID belum diisi di firebase-config.js."); return; }
+  if (!(await pushSupported())) { pushNote("Browser ini belum mendukung notifikasi web."); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") { pushNote("Izin ditolak. Izinkan notifikasi lewat ikon gembok di Chrome, lalu coba lagi."); return; }
+  const reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) { pushNote("Gagal mengambil token notifikasi."); return; }
+  await setDoc(doc(db, "users", state.user.uid, "tokens", token), {
+    token, profile: state.profile, updatedAt: Date.now(), ua: navigator.userAgent.slice(0, 120),
+  });
+  setSavedToken(token);
+  await listenForeground(reg);
+  pushNote("Pengingat hidup di HP ini: 1 jam, 30 menit, dan 10 menit sebelum kegiatan.");
+}
+
+async function disablePush() {
+  const token = savedToken();
+  try {
+    if (token) await deleteDoc(doc(db, "users", state.user.uid, "tokens", token));
+    await deleteToken(getMessaging(app));
+  } catch { /* abaikan */ }
+  setSavedToken(null);
+  pushNote("Pengingat dimatikan di HP ini.");
+}
+
+$("#notif").addEventListener("click", async () => {
+  pushNote("");
+  try {
+    if (savedToken() && Notification.permission === "granted") await disablePush();
+    else await enablePush();
+  } catch { pushNote("Gagal mengatur pengingat. Coba lagi."); }
+  refreshPushUI();
+});
+
+$("#notif-test").addEventListener("click", async () => {
+  pushNote("Mengirim tes...");
+  try {
+    const idToken = await state.user.getIdToken();
+    const r = await fetch("/api/notify", { method: "POST", headers: { Authorization: `Bearer ${idToken}` } });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) pushNote(j.sent ? "Tes terkirim. Cek notifikasi HP." : "Belum ada HP yang terdaftar.");
+    else if (r.status === 501) pushNote("Server pengingat belum disetel (FIREBASE_SERVICE_ACCOUNT).");
+    else if (r.status === 404) pushNote("Fungsi pengingat tidak ada di alamat ini. Buka lewat alamat Vercel.");
+    else pushNote("Tes gagal (kode " + r.status + ").");
+  } catch { pushNote("Tes gagal. Cek koneksi."); }
+});
+
+(async () => {
+  if (savedToken() && (await pushSupported()) && Notification.permission === "granted") {
+    try { await listenForeground(await navigator.serviceWorker.register("./firebase-messaging-sw.js")); } catch { /* abaikan */ }
+  }
+  refreshPushUI();
+})();
 
 render();

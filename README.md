@@ -1,4 +1,4 @@
-# Jadwalku
+# Orbit
 
 Web agenda bergaya buku jurnal. Tampilan Bulan, Minggu, dan Agenda. Kegiatan bisa ditambah dengan mengetik satu kalimat.
 
@@ -24,3 +24,9 @@ Di Vercel, Settings, Environment Variables, tambahkan:
 - `GEMINI_MODEL` (opsional): nama model kalau yang bawaan (`gemini-2.5-flash`) sudah tidak tersedia.
 
 Lalu Redeploy. Kalau AI error atau kuotanya habis, web otomatis memakai pembaca kalimat bawaan.
+
+## Pengingat notifikasi
+- Tombol "Nyalakan pengingat" di web mendaftarkan HP ke Firebase Cloud Messaging.
+- `api/notify.js` (Vercel) dipanggil cron tiap 5 menit, mengirim notifikasi 1 jam, 30 menit, dan 10 menit sebelum kegiatan.
+- Env Vercel: `FIREBASE_SERVICE_ACCOUNT`, `CRON_SECRET`, dan `GEMINI_API_KEY` + `FIREBASE_API_KEY` untuk pembaca AI.
+- `VAPID_KEY` diisi di `firebase-config.js`.

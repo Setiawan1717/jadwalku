@@ -11,3 +11,7 @@ export const firebaseConfig = {
 // Email akun bersama di Firebase Authentication (Add user).
 // Layar masuk hanya meminta kata sandinya. Emailnya tidak rahasia dan tidak perlu asli.
 export const SHARED_EMAIL = "kami@jadwalku.app";
+
+// Kunci publik untuk notifikasi (Firebase Console -> Project settings -> Cloud Messaging ->
+// Web Push certificates -> Generate key pair). Tempel "Key pair" di antara tanda kutip.
+export const VAPID_KEY = "BJf4tTt_ma_TeA_7frdNmiZbhDCbBVdCJJGuFTMkJ7IqR5gV_plg6X9-Wxi2Eu4SeWotPg-G1EYRNPe74jHgNmw";
