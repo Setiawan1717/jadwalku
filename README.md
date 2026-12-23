@@ -30,3 +30,4 @@ Lalu Redeploy. Kalau AI error atau kuotanya habis, web otomatis memakai pembaca 
 - `api/notify.js` (Vercel) dipanggil cron tiap 5 menit, mengirim notifikasi 1 jam, 30 menit, dan 10 menit sebelum kegiatan.
 - Env Vercel: `FIREBASE_SERVICE_ACCOUNT`, `CRON_SECRET`, dan `GEMINI_API_KEY` + `FIREBASE_API_KEY` untuk pembaca AI.
 - `VAPID_KEY` diisi di `firebase-config.js`.
+ 
