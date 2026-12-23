@@ -1,0 +1,242 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+import { parseSentence, ymd, pad, CATS } from "./parser.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const HARI_S = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+const TAGBG = { Kuliah: "#B5D4F4", BEM: "#CECBF6", "Kerja web": "#9FE1CB", Pribadi: "#F5C4B3" };
+const DOT = { Kuliah: "#378ADD", BEM: "#7F77DD", "Kerja web": "#1D9E75", Pribadi: "#D85A30" };
+
+const toDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const longDate = (s) => { const d = toDate(s); return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]}`; };
+const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / 86400000);
+
+const state = { user: null, events: [], view: "month", cursor: new Date(), selected: ymd(new Date()), unsub: null, editing: null };
+
+if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("ISI")) {
+  const w = $("#warn");
+  w.hidden = false;
+  w.textContent = "Konfigurasi Firebase belum diisi. Buka file firebase-config.js dan tempel firebaseConfig dari Firebase Console.";
+  throw new Error("firebase-config belum diisi");
+}
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+/* ---------- login ---------- */
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#login-err").textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#pass").value);
+  } catch (err) {
+    const c = err?.code || "";
+    $("#login-err").textContent =
+      c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")
+        ? "Email atau kata sandi salah."
+        : c.includes("too-many") ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
+        : c.includes("network") ? "Tidak ada koneksi internet." : "Gagal masuk. Coba lagi.";
+  }
+});
+$("#logout").addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, (user) => {
+  state.user = user;
+  if (state.unsub) { state.unsub(); state.unsub = null; }
+  $("#login").hidden = !!user;
+  $("#app").hidden = !user;
+  if (!user) { state.events = []; return; }
+  state.unsub = onSnapshot(collection(db, "users", user.uid, "events"), (snap) => {
+    state.events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    render();
+  }, () => { $("#compose-note").textContent = "Gagal memuat data. Cek aturan Firestore dan koneksi."; });
+  render();
+});
+
+/* ---------- data ---------- */
+const byTime = (a, b) => (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99"));
+const eventsOn = (s) => state.events.filter((e) => e.date === s).sort(byTime);
+const colRef = () => collection(db, "users", state.user.uid, "events");
+
+/* ---------- render ---------- */
+function render() {
+  if (!state.user) return;
+  const now = new Date(), today = ymd(now);
+  $("#today-label").textContent = `${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} ${now.getFullYear()}`;
+  const h = now.getHours();
+  const sap = h < 11 ? "Pagi" : h < 15 ? "Siang" : h < 18 ? "Sore" : "Malam";
+  const nm = (state.user.displayName || state.user.email.split("@")[0]).split(/[._\s]/)[0];
+  $("#greet").textContent = `${sap}, ${nm.charAt(0).toUpperCase() + nm.slice(1)}!`;
+
+  const td = eventsOn(today), tdDone = td.filter((e) => e.done).length;
+  $("#summary").innerHTML = td.length
+    ? `Hari ini kamu punya <b>${td.length} kegiatan</b>. ${tdDone ? `${tdDone} sudah selesai.` : "Belum ada yang selesai."}`
+    : "Hari ini belum ada kegiatan.";
+
+  const up = state.events.filter((e) => !e.done && e.date >= today).sort(byTime);
+  const dl = up.find((e) => e.deadline) || up[0];
+  if (dl) {
+    const n = diffDays(dl.date, today);
+    $("#dl-big").textContent = n === 0 ? "Hari ini" : n === 1 ? "Besok" : `${n} hari`;
+    $("#dl-sub").textContent = dl.title;
+  } else { $("#dl-big").textContent = "-"; $("#dl-sub").textContent = "Tidak ada yang menunggu"; }
+
+  const ws = ymd(startOfWeek(now)), we = ymd(addDays(startOfWeek(now), 6));
+  const wk = state.events.filter((e) => e.date >= ws && e.date <= we);
+  const wd = wk.filter((e) => e.done).length;
+  $("#wk-big").textContent = `${wd}/${wk.length}`;
+  $("#wk-bar").style.width = wk.length ? `${Math.round((wd / wk.length) * 100)}%` : "0%";
+
+  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
+  $("#daylist-wrap").hidden = state.view !== "month";
+  if (state.view === "month") renderMonth(today);
+  else if (state.view === "week") renderWeek(today);
+  else renderAgenda(today);
+}
+
+function rowHtml(e) {
+  return `<div class="row ${e.done ? "done" : ""}">
+    <input type="checkbox" data-done="${e.id}" ${e.done ? "checked" : ""} aria-label="Tandai selesai: ${esc(e.title)}">
+    <span class="time">${esc(e.time || "--:--")}</span>
+    <button class="main" type="button" data-edit="${e.id}">
+      <span class="tag" style="background:${TAGBG[e.category] || TAGBG.Pribadi}">${esc(e.category)}</span>${e.deadline ? "<b>[DL] </b>" : ""}${esc(e.title)}
+      ${e.location ? `<span class="loc">${esc(e.location)}</span>` : ""}
+    </button></div>`;
+}
+const listHtml = (arr) => arr.length ? arr.map(rowHtml).join("") : `<p class="empty">Kosong.</p>`;
+
+function renderMonth(today) {
+  const c = state.cursor, y = c.getFullYear(), m = c.getMonth();
+  $("#range").textContent = `${BULAN[m]} ${y}`;
+  const first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+  let h = HARI_S.map((x) => `<span class="h">${x}</span>`).join("") + "<span></span>".repeat(off);
+  for (let d = 1; d <= n; d++) {
+    const s = `${y}-${pad(m + 1)}-${pad(d)}`, ev = eventsOn(s), k = ev.length;
+    const cls = [k >= 5 ? "r" : k >= 3 ? "y" : "", s === today ? "today" : "", s === state.selected ? "sel" : ""].join(" ");
+    const dots = [...new Set(ev.map((e) => e.category))].slice(0, 3).map((cat) => `<i class="dot" style="background:${DOT[cat] || DOT.Pribadi}"></i>`).join("");
+    h += `<button type="button" class="${cls}" data-day="${s}" aria-label="${d} ${BULAN[m]}, ${k} kegiatan">${d}<div class="dots">${dots}</div></button>`;
+  }
+  $("#view").innerHTML = `<div class="cal">${h}</div>`;
+  $("#day-title").textContent = longDate(state.selected);
+  $("#daylist").innerHTML = listHtml(eventsOn(state.selected));
+}
+
+function renderWeek(today) {
+  const s = startOfWeek(state.cursor), e = addDays(s, 6);
+  $("#range").textContent = `${s.getDate()} ${BULAN[s.getMonth()]} - ${e.getDate()} ${BULAN[e.getMonth()]} ${e.getFullYear()}`;
+  let h = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(s, i), k = ymd(d);
+    h += `<div class="dayhead ${k === today ? "today" : ""}">${HARI[d.getDay()]} ${d.getDate()}</div>${listHtml(eventsOn(k))}`;
+  }
+  $("#view").innerHTML = h;
+}
+
+function renderAgenda(today) {
+  $("#range").textContent = "Yang akan datang";
+  const late = state.events.filter((e) => !e.done && e.date < today && diffDays(today, e.date) <= 14).sort(byTime);
+  const up = state.events.filter((e) => e.date >= today && diffDays(e.date, today) <= 60).sort(byTime);
+  let h = "";
+  if (late.length) h += `<div class="dayhead">Terlewat</div>${late.map(rowHtml).join("")}`;
+  const days = [...new Set(up.map((e) => e.date))];
+  for (const d of days) h += `<div class="dayhead ${d === today ? "today" : ""}">${longDate(d)}</div>${up.filter((e) => e.date === d).map(rowHtml).join("")}`;
+  $("#view").innerHTML = h || `<p class="empty">Belum ada kegiatan. Tulis satu di bawah.</p>`;
+}
+
+/* ---------- interaksi ---------- */
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-view],[data-day],[data-edit]");
+  if (!t) return;
+  if (t.dataset.view) { state.view = t.dataset.view; render(); }
+  else if (t.dataset.day) { state.selected = t.dataset.day; render(); }
+  else if (t.dataset.edit) { const ev = state.events.find((x) => x.id === t.dataset.edit); if (ev) openForm(ev); }
+});
+document.addEventListener("change", async (e) => {
+  const id = e.target?.dataset?.done;
+  if (!id) return;
+  try { await updateDoc(doc(db, "users", state.user.uid, "events", id), { done: e.target.checked }); }
+  catch { $("#compose-note").textContent = "Gagal menyimpan. Coba lagi."; e.target.checked = !e.target.checked; }
+});
+function shift(dir) {
+  const c = state.cursor;
+  state.cursor = state.view === "week" ? addDays(c, 7 * dir) : new Date(c.getFullYear(), c.getMonth() + dir, 1);
+  render();
+}
+$("#prev").addEventListener("click", () => shift(-1));
+$("#next").addEventListener("click", () => shift(1));
+$("#now").addEventListener("click", () => { state.cursor = new Date(); state.selected = ymd(new Date()); render(); });
+
+/* ---------- form kegiatan ---------- */
+$("#f-cat").innerHTML = CATS.map((c) => `<option>${c}</option>`).join("");
+function openForm(ev) {
+  state.editing = ev.id || null;
+  $("#dlg-title").textContent = ev.id ? "Ubah kegiatan" : "Cek kegiatan";
+  $("#f-title").value = ev.title || "";
+  $("#f-date").value = ev.date || state.selected;
+  $("#f-time").value = ev.time || "";
+  $("#f-loc").value = ev.location || "";
+  $("#f-cat").value = ev.category || "Pribadi";
+  $("#f-dl").checked = !!ev.deadline;
+  $("#f-del").hidden = !ev.id;
+  $("#dlg").showModal();
+}
+$("#f-cancel").addEventListener("click", () => $("#dlg").close());
+$("#f-del").addEventListener("click", async () => {
+  if (!state.editing || !confirm("Hapus kegiatan ini?")) return;
+  try { await deleteDoc(doc(db, "users", state.user.uid, "events", state.editing)); $("#dlg").close(); }
+  catch { $("#compose-note").textContent = "Gagal menghapus. Coba lagi."; }
+});
+$("#ev-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = {
+    title: $("#f-title").value.trim(), date: $("#f-date").value, time: $("#f-time").value,
+    location: $("#f-loc").value.trim(), category: $("#f-cat").value, deadline: $("#f-dl").checked,
+  };
+  if (!data.title || !data.date) return;
+  try {
+    if (state.editing) await updateDoc(doc(db, "users", state.user.uid, "events", state.editing), data);
+    else await addDoc(colRef(), { ...data, done: false, createdAt: Date.now() });
+    state.selected = data.date;
+    state.cursor = toDate(data.date);
+    $("#dlg").close();
+    $("#sentence").value = "";
+    $("#compose-note").textContent = "Tersimpan.";
+  } catch { $("#compose-note").textContent = "Gagal menyimpan. Cek koneksi lalu coba lagi."; }
+});
+
+/* ---------- ketik kalimat ---------- */
+async function aiParse(text) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 7000);
+  try {
+    const token = await state.user.getIdToken();
+    const r = await fetch("/api/parse", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text, today: ymd(new Date()) }),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j?.title ? j : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+$("#compose").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#sentence").value.trim();
+  if (!text) { $("#compose-note").textContent = "Tulis dulu kegiatannya."; return; }
+  $("#compose-note").textContent = "Membaca kalimat...";
+  const ai = await aiParse(text);
+  $("#compose-note").textContent = ai ? "Dibaca AI. Cek lagi sebelum simpan." : "Dibaca otomatis. Cek lagi sebelum simpan.";
+  openForm(ai || parseSentence(text));
+});
+$("#manual").addEventListener("click", () => openForm({ date: state.selected, category: "Pribadi" }));
+
+render();
