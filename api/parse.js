@@ -21,6 +21,7 @@ export default async function handler(req, res) {
   if (!apiKey) return res.status(501).json({ error: "no-key" });
 
   const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!process.env.FIREBASE_API_KEY) return res.status(501).json({ error: "no-firebase-key" });
   if (!(await verifyUser(token))) return res.status(401).json({ error: "auth" });
 
   let body = req.body;
@@ -36,7 +37,7 @@ Balas HANYA JSON dengan kunci: title (string singkat), date (YYYY-MM-DD), time (
 Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yang tidak ada di kalimat.`;
 
   try {
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
@@ -45,7 +46,11 @@ Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yan
         generationConfig: { responseMimeType: "application/json", temperature: 0 },
       }),
     });
-    if (!r.ok) return res.status(502).json({ error: "upstream" });
+    if (!r.ok) {
+      let detail = "";
+      try { detail = String((await r.json())?.error?.message || "").slice(0, 160); } catch { /* abaikan */ }
+      return res.status(502).json({ error: "upstream", status: r.status, model, detail });
+    }
     const data = await r.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     const j = JSON.parse(raw);
@@ -59,7 +64,7 @@ Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yan
     };
     if (!ok.title) return res.status(502).json({ error: "bad" });
     return res.status(200).json(ok);
-  } catch {
-    return res.status(502).json({ error: "fail" });
+  } catch (e) {
+    return res.status(502).json({ error: "fail", detail: String(e?.message || e).slice(0, 160) });
   }
 }
