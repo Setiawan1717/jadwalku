@@ -63,8 +63,15 @@ Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yan
     }
     if (!r) return res.status(502).json({ error: "upstream", ...last });
     const data = await r.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const j = JSON.parse(raw);
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const raw = parts.filter((x) => !x.thought && typeof x.text === "string").map((x) => x.text).join("\n")
+      || parts.map((x) => x.text || "").join("\n");
+    let j = {};
+    try {
+      const m = raw.replace(/```(?:json)?/gi, "").match(/\{[\s\S]*\}/);
+      j = JSON.parse(m ? m[0] : "{}");
+    } catch { j = {}; }
+    if (Array.isArray(j)) j = j[0] || {};
     const ok = {
       title: String(j.title || "").slice(0, 120),
       date: /^\d{4}-\d{2}-\d{2}$/.test(j.date) ? j.date : today,
@@ -73,7 +80,7 @@ Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yan
       category: CATS.includes(j.category) ? j.category : "Pribadi",
       deadline: j.deadline === true,
     };
-    if (!ok.title) return res.status(502).json({ error: "bad" });
+    if (!ok.title) return res.status(502).json({ error: "bad", model, detail: (raw || JSON.stringify(data)).replace(/\s+/g, " ").slice(0, 140) });
     return res.status(200).json(ok);
   } catch (e) {
     return res.status(502).json({ error: "fail", detail: String(e?.message || e).slice(0, 160) });
