@@ -242,7 +242,9 @@ $("#ev-form").addEventListener("submit", async (e) => {
 });
 
 /* ---------- ketik kalimat ---------- */
+let aiFail = "";
 async function aiParse(text) {
+  aiFail = "";
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 7000);
   try {
@@ -252,10 +254,11 @@ async function aiParse(text) {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ text, today: ymd(new Date()) }),
     });
-    if (!r.ok) return null;
-    const j = await r.json();
-    return j?.title ? j : null;
-  } catch { return null; } finally { clearTimeout(timer); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { aiFail = `kode ${r.status}${j.status ? "/" + j.status : ""} ${j.error || ""} ${j.detail || ""}`.trim(); return null; }
+    if (!j?.title) { aiFail = "balasan kosong"; return null; }
+    return j;
+  } catch (e) { aiFail = e?.name === "AbortError" ? "waktu habis" : "tidak tersambung"; return null; } finally { clearTimeout(timer); }
 }
 $("#compose").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -263,7 +266,7 @@ $("#compose").addEventListener("submit", async (e) => {
   if (!text) { $("#compose-note").textContent = "Tulis dulu kegiatannya."; return; }
   $("#compose-note").textContent = "Membaca kalimat...";
   const ai = await aiParse(text);
-  $("#compose-note").textContent = ai ? "Dibaca AI. Cek lagi sebelum simpan." : "Dibaca otomatis. Cek lagi sebelum simpan.";
+  $("#compose-note").textContent = ai ? "Dibaca AI. Cek lagi sebelum simpan." : `Dibaca otomatis (AI gagal: ${aiFail}). Cek lagi sebelum simpan.`;
   openForm(ai || parseSentence(text));
 });
 $("#manual").addEventListener("click", () => openForm({ date: state.selected, category: "Pribadi" }));
