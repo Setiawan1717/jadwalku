@@ -15,15 +15,23 @@
 
   <section id="login" class="paper" hidden>
     <h1 class="hand big">Jadwalku</h1>
-    <p class="muted">Masuk dulu untuk membuka agendamu.</p>
+    <p class="muted">Masukkan kata sandi untuk membuka agenda.</p>
     <form id="login-form">
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="username" required>
       <label for="pass">Kata sandi</label>
       <input id="pass" type="password" autocomplete="current-password" required>
       <p id="login-err" class="err" role="alert"></p>
-      <button class="btn dark" type="submit">Masuk</button>
+      <button class="btn dark wide" type="submit">Masuk</button>
     </form>
+  </section>
+
+  <section id="profile" class="paper" hidden>
+    <h1 class="hand big">Siapa kamu?</h1>
+    <div class="pick">
+      <button class="pick-card adit" type="button" data-profile="Adit"><span class="hand huge">Adit</span></button>
+      <button class="pick-card jara" type="button" data-profile="Jara"><span class="hand huge">Jara</span></button>
+    </div>
+    <p class="muted small">Pilihanmu diingat di HP ini. Bisa ganti kapan saja.</p>
+    <button id="logout2" class="link small" type="button">Keluar</button>
   </section>
 
   <section id="app" hidden>
@@ -31,10 +39,17 @@
     <div class="paper">
       <div class="topbar">
         <span id="today-label" class="muted small"></span>
-        <button id="logout" class="link small" type="button">Keluar</button>
+        <span><button id="switch" class="link small" type="button">Ganti profil</button> <button id="logout" class="link small" type="button">Keluar</button></span>
       </div>
       <h1 id="greet" class="hand big"></h1>
       <p id="summary" class="summary"></p>
+
+      <p class="small muted lbl">Lihat jadwal</p>
+      <div class="tabs" id="filters" role="group" aria-label="Lihat jadwal">
+        <button class="tab" data-filter="Adit" type="button">Adit</button>
+        <button class="tab" data-filter="Jara" type="button">Jara</button>
+        <button class="tab" data-filter="Keduanya" type="button">Keduanya</button>
+      </div>
 
       <div class="notes">
         <div class="note yellow"><div class="small">DEADLINE TERDEKAT</div><div id="dl-big" class="hand huge">-</div><div id="dl-sub" class="small"></div></div>
@@ -62,6 +77,7 @@
         <span><i class="dot" style="background:#1D9E75"></i>Kerja web</span>
         <span><i class="dot" style="background:#D85A30"></i>Pribadi</span>
         <span><b class="hl y">padat</b> <b class="hl r">numpuk</b></span>
+        <span><i class="ow mini" style="background:#8FD3F4">A</i> Adit <i class="ow mini" style="background:#F4B6CF">J</i> Jara</span>
       </div>
 
       <div id="daylist-wrap">

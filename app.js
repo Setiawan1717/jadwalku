@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js";
+import { firebaseConfig, SHARED_EMAIL } from "./firebase-config.js";
 import { parseSentence, ymd, pad, CATS } from "./parser.js";
 
 const $ = (s) => document.querySelector(s);
@@ -11,14 +11,20 @@ const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 const HARI_S = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 const TAGBG = { Kuliah: "#B5D4F4", BEM: "#CECBF6", "Kerja web": "#9FE1CB", Pribadi: "#F5C4B3" };
 const DOT = { Kuliah: "#378ADD", BEM: "#7F77DD", "Kerja web": "#1D9E75", Pribadi: "#D85A30" };
+const NAMES = ["Adit", "Jara"];
+const OWN_BG = { Adit: "#8FD3F4", Jara: "#F4B6CF" };
 
 const toDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
 const longDate = (s) => { const d = toDate(s); return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]}`; };
 const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / 86400000);
+const ownerOf = (e) => (NAMES.includes(e.owner) ? e.owner : "Adit");
 
-const state = { user: null, events: [], view: "month", cursor: new Date(), selected: ymd(new Date()), unsub: null, editing: null };
+function loadProfile() { try { const p = localStorage.getItem("jadwalku_profile"); return NAMES.includes(p) ? p : null; } catch { return null; } }
+function saveProfile(p) { try { if (p) localStorage.setItem("jadwalku_profile", p); else localStorage.removeItem("jadwalku_profile"); } catch { /* abaikan */ } }
+
+const state = { user: null, events: [], view: "month", cursor: new Date(), selected: ymd(new Date()), unsub: null, editing: null, profile: loadProfile(), filter: "Keduanya" };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("ISI")) {
   const w = $("#warn");
@@ -31,28 +37,38 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+function screens() {
+  const u = !!state.user;
+  $("#login").hidden = u;
+  $("#profile").hidden = !(u && !state.profile);
+  $("#app").hidden = !(u && state.profile);
+}
+
 /* ---------- login ---------- */
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#login-err").textContent = "";
   try {
-    await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#pass").value);
+    await signInWithEmailAndPassword(auth, SHARED_EMAIL, $("#pass").value);
+    $("#pass").value = "";
   } catch (err) {
     const c = err?.code || "";
     $("#login-err").textContent =
-      c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")
-        ? "Email atau kata sandi salah."
-        : c.includes("too-many") ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
-        : c.includes("network") ? "Tidak ada koneksi internet." : "Gagal masuk. Coba lagi.";
+      c.includes("invalid-credential") || c.includes("wrong-password") ? "Kata sandi salah."
+      : c.includes("user-not-found") ? "Akun bersama belum dibuat di Firebase. Cek email di firebase-config.js."
+      : c.includes("too-many") ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
+      : c.includes("network") ? "Tidak ada koneksi internet." : "Gagal masuk. Coba lagi.";
   }
 });
-$("#logout").addEventListener("click", () => signOut(auth));
+const logout = () => signOut(auth);
+$("#logout").addEventListener("click", logout);
+$("#logout2").addEventListener("click", logout);
+$("#switch").addEventListener("click", () => { state.profile = null; saveProfile(null); screens(); });
 
 onAuthStateChanged(auth, (user) => {
   state.user = user;
   if (state.unsub) { state.unsub(); state.unsub = null; }
-  $("#login").hidden = !!user;
-  $("#app").hidden = !user;
+  screens();
   if (!user) { state.events = []; return; }
   state.unsub = onSnapshot(collection(db, "users", user.uid, "events"), (snap) => {
     state.events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -63,25 +79,29 @@ onAuthStateChanged(auth, (user) => {
 
 /* ---------- data ---------- */
 const byTime = (a, b) => (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99"));
-const eventsOn = (s) => state.events.filter((e) => e.date === s).sort(byTime);
+const visible = () => (state.filter === "Keduanya" ? state.events : state.events.filter((e) => ownerOf(e) === state.filter));
+const eventsOn = (s) => visible().filter((e) => e.date === s).sort(byTime);
 const colRef = () => collection(db, "users", state.user.uid, "events");
 
 /* ---------- render ---------- */
 function render() {
-  if (!state.user) return;
+  if (!state.user || !state.profile) return;
   const now = new Date(), today = ymd(now);
+  const vis = visible();
   $("#today-label").textContent = `${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} ${now.getFullYear()}`;
   const h = now.getHours();
   const sap = h < 11 ? "Pagi" : h < 15 ? "Siang" : h < 18 ? "Sore" : "Malam";
-  const nm = (state.user.displayName || state.user.email.split("@")[0]).split(/[._\s]/)[0];
-  $("#greet").textContent = `${sap}, ${nm.charAt(0).toUpperCase() + nm.slice(1)}!`;
+  $("#greet").textContent = `${sap}, ${state.profile}!`;
 
+  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.filter === state.filter)));
+
+  const who = state.filter === "Keduanya" ? "kalian berdua" : state.filter === state.profile ? "kamu" : state.filter;
   const td = eventsOn(today), tdDone = td.filter((e) => e.done).length;
   $("#summary").innerHTML = td.length
-    ? `Hari ini kamu punya <b>${td.length} kegiatan</b>. ${tdDone ? `${tdDone} sudah selesai.` : "Belum ada yang selesai."}`
-    : "Hari ini belum ada kegiatan.";
+    ? `Hari ini ${who} punya <b>${td.length} kegiatan</b>. ${tdDone ? `${tdDone} sudah selesai.` : "Belum ada yang selesai."}`
+    : `Hari ini ${who} belum punya kegiatan.`;
 
-  const up = state.events.filter((e) => !e.done && e.date >= today).sort(byTime);
+  const up = vis.filter((e) => !e.done && e.date >= today).sort(byTime);
   const dl = up.find((e) => e.deadline) || up[0];
   if (dl) {
     const n = diffDays(dl.date, today);
@@ -90,12 +110,12 @@ function render() {
   } else { $("#dl-big").textContent = "-"; $("#dl-sub").textContent = "Tidak ada yang menunggu"; }
 
   const ws = ymd(startOfWeek(now)), we = ymd(addDays(startOfWeek(now), 6));
-  const wk = state.events.filter((e) => e.date >= ws && e.date <= we);
+  const wk = vis.filter((e) => e.date >= ws && e.date <= we);
   const wd = wk.filter((e) => e.done).length;
   $("#wk-big").textContent = `${wd}/${wk.length}`;
   $("#wk-bar").style.width = wk.length ? `${Math.round((wd / wk.length) * 100)}%` : "0%";
 
-  document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
   $("#daylist-wrap").hidden = state.view !== "month";
   if (state.view === "month") renderMonth(today);
   else if (state.view === "week") renderWeek(today);
@@ -103,13 +123,17 @@ function render() {
 }
 
 function rowHtml(e) {
+  const own = ownerOf(e), mine = own === state.profile;
+  const label = `${e.deadline ? "<b>[DL] </b>" : ""}${esc(e.title)}${e.location ? `<span class="loc">${esc(e.location)}</span>` : ""}`;
+  const tag = `<span class="tag" style="background:${TAGBG[e.category] || TAGBG.Pribadi}">${esc(e.category)}</span>`;
   return `<div class="row ${e.done ? "done" : ""}">
-    <input type="checkbox" data-done="${e.id}" ${e.done ? "checked" : ""} aria-label="Tandai selesai: ${esc(e.title)}">
+    <input type="checkbox" data-done="${e.id}" ${e.done ? "checked" : ""} ${mine ? "" : "disabled"} aria-label="Tandai selesai: ${esc(e.title)}">
+    <span class="ow" style="background:${OWN_BG[own]}" title="${own}">${own[0]}</span>
     <span class="time">${esc(e.time || "--:--")}</span>
-    <button class="main" type="button" data-edit="${e.id}">
-      <span class="tag" style="background:${TAGBG[e.category] || TAGBG.Pribadi}">${esc(e.category)}</span>${e.deadline ? "<b>[DL] </b>" : ""}${esc(e.title)}
-      ${e.location ? `<span class="loc">${esc(e.location)}</span>` : ""}
-    </button></div>`;
+    ${mine
+      ? `<button class="main" type="button" data-edit="${e.id}">${tag}${label}</button>`
+      : `<span class="main static">${tag}${label}</span>`}
+  </div>`;
 }
 const listHtml = (arr) => arr.length ? arr.map(rowHtml).join("") : `<p class="empty">Kosong.</p>`;
 
@@ -142,8 +166,9 @@ function renderWeek(today) {
 
 function renderAgenda(today) {
   $("#range").textContent = "Yang akan datang";
-  const late = state.events.filter((e) => !e.done && e.date < today && diffDays(today, e.date) <= 14).sort(byTime);
-  const up = state.events.filter((e) => e.date >= today && diffDays(e.date, today) <= 60).sort(byTime);
+  const vis = visible();
+  const late = vis.filter((e) => !e.done && e.date < today && diffDays(today, e.date) <= 14).sort(byTime);
+  const up = vis.filter((e) => e.date >= today && diffDays(e.date, today) <= 60).sort(byTime);
   let h = "";
   if (late.length) h += `<div class="dayhead">Terlewat</div>${late.map(rowHtml).join("")}`;
   const days = [...new Set(up.map((e) => e.date))];
@@ -152,10 +177,12 @@ function renderAgenda(today) {
 }
 
 /* ---------- interaksi ---------- */
-document.addEventListener("click", async (e) => {
-  const t = e.target.closest("[data-view],[data-day],[data-edit]");
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view],[data-day],[data-edit],[data-filter],[data-profile]");
   if (!t) return;
-  if (t.dataset.view) { state.view = t.dataset.view; render(); }
+  if (t.dataset.profile) { state.profile = t.dataset.profile; state.filter = "Keduanya"; saveProfile(state.profile); screens(); render(); }
+  else if (t.dataset.filter) { state.filter = t.dataset.filter; render(); }
+  else if (t.dataset.view) { state.view = t.dataset.view; render(); }
   else if (t.dataset.day) { state.selected = t.dataset.day; render(); }
   else if (t.dataset.edit) { const ev = state.events.find((x) => x.id === t.dataset.edit); if (ev) openForm(ev); }
 });
@@ -203,9 +230,10 @@ $("#ev-form").addEventListener("submit", async (e) => {
   if (!data.title || !data.date) return;
   try {
     if (state.editing) await updateDoc(doc(db, "users", state.user.uid, "events", state.editing), data);
-    else await addDoc(colRef(), { ...data, done: false, createdAt: Date.now() });
+    else await addDoc(colRef(), { ...data, owner: state.profile, done: false, createdAt: Date.now() });
     state.selected = data.date;
     state.cursor = toDate(data.date);
+    if (state.filter !== "Keduanya" && state.filter !== state.profile) state.filter = state.profile;
     $("#dlg").close();
     $("#sentence").value = "";
     $("#compose-note").textContent = "Tersimpan.";

@@ -7,3 +7,7 @@ export const firebaseConfig = {
   messagingSenderId: "360519824266",
   appId: "1:360519824266:web:44cfb3d45e4d2eb1510e73",
 };
+
+// Email akun bersama di Firebase Authentication (Add user).
+// Layar masuk hanya meminta kata sandinya. Emailnya tidak rahasia dan tidak perlu asli.
+export const SHARED_EMAIL = "kami@jadwalku.app";
