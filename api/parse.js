@@ -2,6 +2,8 @@
 // Env yang dibutuhkan di Vercel: GEMINI_API_KEY, FIREBASE_API_KEY (apiKey web Firebase).
 // Opsional: GEMINI_MODEL (bawaan gemini-2.5-flash).
 
+export const config = { maxDuration: 30 };
+
 const CATS = ["Kuliah", "BEM", "Kerja web", "Pribadi"];
 
 async function verifyUser(idToken) {
@@ -37,20 +39,29 @@ Balas HANYA JSON dengan kunci: title (string singkat), date (YYYY-MM-DD), time (
 Jika tanggal tidak disebut, pakai hari ini. Jangan mengarang jam atau lokasi yang tidak ada di kalimat.`;
 
   try {
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 },
-      }),
-    });
-    if (!r.ok) {
+    const models = [...new Set([process.env.GEMINI_MODEL, "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
+    let r = null, model = "", last = null;
+    for (const m of models) {
+      model = m;
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0 },
+          }),
+          signal: AbortSignal.timeout(6000),
+        });
+      } catch (e) { last = { status: 0, model: m, detail: "timeout" }; r = null; continue; }
+      if (r.ok) break;
       let detail = "";
-      try { detail = String((await r.json())?.error?.message || "").slice(0, 160); } catch { /* abaikan */ }
-      return res.status(502).json({ error: "upstream", status: r.status, model, detail });
+      try { detail = String((await r.json())?.error?.message || "").slice(0, 120); } catch { /* abaikan */ }
+      last = { status: r.status, model: m, detail };
+      r = null;
+      if (![404, 429, 500, 503, 504].includes(last.status)) break;
     }
+    if (!r) return res.status(502).json({ error: "upstream", ...last });
     const data = await r.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     const j = JSON.parse(raw);
