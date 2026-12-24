@@ -1,0 +1,256 @@
+import { parseSentence, ymd, pad, CATS } from "./parser.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const HARI_S = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+const TAGBG = { Kuliah: "#B5D4F4", BEM: "#CECBF6", "Kerja web": "#9FE1CB", Pribadi: "#F5C4B3" };
+const DOT = { Kuliah: "#378ADD", BEM: "#7F77DD", "Kerja web": "#1D9E75", Pribadi: "#D85A30" };
+const NAMES = ["Rani", "Dimas"];
+const OWN_BG = { Rani: "#8FD3F4", Dimas: "#F4B6CF" };
+
+const toDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
+const longDate = (s) => { const d = toDate(s); return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]}`; };
+const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / 86400000);
+const ownerOf = (e) => (NAMES.includes(e.owner) ? e.owner : "Rani");
+
+const KEY = "orbit_demo_events_v1";
+const state = { events: [], view: "month", cursor: new Date(), selected: ymd(new Date()), editing: null, profile: "Rani", filter: "Keduanya" };
+
+const uid = () => "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function sample() {
+  const t = new Date(), d = (n) => ymd(addDays(t, n));
+  const mk = (date, time, title, location, category, owner, extra = {}) => ({ id: uid(), date, time, title, location, category, owner, deadline: false, done: false, ...extra });
+  return [
+    mk(d(-1), "19:00", "Cuci baju", "", "Pribadi", "Rani", { done: true }),
+    mk(d(0), "08:30", "Kuliah Fisika Dasar", "Gedung C3", "Kuliah", "Rani"),
+    mk(d(0), "13:00", "Kerjakan laporan praktikum", "Perpustakaan", "Kuliah", "Rani"),
+    mk(d(0), "19:00", "Rapat panitia", "Sekretariat", "BEM", "Dimas"),
+    mk(d(1), "15:30", "Revisi desain website klien", "", "Kerja web", "Rani"),
+    mk(d(1), "20:00", "Olahraga", "Lapangan", "Pribadi", "Dimas"),
+    mk(d(2), "10:00", "Kumpul laporan praktikum", "", "Kuliah", "Rani", { deadline: true }),
+    mk(d(3), "09:00", "Presentasi proyek", "Ruang 204", "Kuliah", "Dimas", { deadline: true }),
+    mk(d(4), "", "Belanja bulanan", "", "Pribadi", "Rani"),
+    mk(d(6), "16:00", "Rapat evaluasi", "Aula", "BEM", "Dimas"),
+  ];
+}
+function load() {
+  try { const r = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(r) && r.length) return r; } catch { /* abaikan */ }
+  return sample();
+}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(state.events.slice(0, 80))); } catch { /* abaikan */ } }
+state.events = load();
+
+/* ---------- data ---------- */
+const byTime = (a, b) => (a.date + (a.time || "99:99")).localeCompare(b.date + (b.time || "99:99"));
+const visible = () => (state.filter === "Keduanya" ? state.events : state.events.filter((e) => ownerOf(e) === state.filter));
+const eventsOn = (s) => visible().filter((e) => e.date === s).sort(byTime);
+
+/* ---------- render ---------- */
+function render() {
+  const now = new Date(), today = ymd(now);
+  const vis = visible();
+  $("#today-label").textContent = `${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} ${now.getFullYear()}`;
+  const h = now.getHours();
+  const sap = h < 11 ? "Pagi" : h < 15 ? "Siang" : h < 18 ? "Sore" : "Malam";
+  $("#greet").textContent = `${sap}, ${state.profile}!`;
+
+  document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.filter === state.filter)));
+
+  const who = state.filter === "Keduanya" ? "kalian berdua" : state.filter === state.profile ? "kamu" : state.filter;
+  const td = eventsOn(today), tdDone = td.filter((e) => e.done).length;
+  $("#summary").innerHTML = td.length
+    ? `Hari ini ${who} punya <b>${td.length} kegiatan</b>. ${tdDone ? `${tdDone} sudah selesai.` : "Belum ada yang selesai."}`
+    : `Hari ini ${who} belum punya kegiatan.`;
+
+  const up = vis.filter((e) => !e.done && e.date >= today).sort(byTime);
+  const dl = up.find((e) => e.deadline) || up[0];
+  if (dl) {
+    const n = diffDays(dl.date, today);
+    $("#dl-big").textContent = n === 0 ? "Hari ini" : n === 1 ? "Besok" : `${n} hari`;
+    $("#dl-sub").textContent = dl.title;
+  } else { $("#dl-big").textContent = "-"; $("#dl-sub").textContent = "Tidak ada yang menunggu"; }
+
+  const ws = ymd(startOfWeek(now)), we = ymd(addDays(startOfWeek(now), 6));
+  const wk = vis.filter((e) => e.date >= ws && e.date <= we);
+  const wd = wk.filter((e) => e.done).length;
+  $("#wk-big").textContent = `${wd}/${wk.length}`;
+  $("#wk-bar").style.width = wk.length ? `${Math.round((wd / wk.length) * 100)}%` : "0%";
+
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
+  $("#daylist-wrap").hidden = state.view !== "month";
+  if (state.view === "month") renderMonth(today);
+  else if (state.view === "week") renderWeek(today);
+  else renderAgenda(today);
+}
+
+function rowHtml(e) {
+  const own = ownerOf(e), mine = own === state.profile;
+  const label = `${e.deadline ? "<b>[DL] </b>" : ""}${esc(e.title)}${e.location ? `<span class="loc">${esc(e.location)}</span>` : ""}`;
+  const tag = `<span class="tag" style="background:${TAGBG[e.category] || TAGBG.Pribadi}">${esc(e.category)}</span>`;
+  return `<div class="row ${e.done ? "done" : ""}">
+    <input type="checkbox" data-done="${e.id}" ${e.done ? "checked" : ""} ${mine ? "" : "disabled"} aria-label="Tandai selesai: ${esc(e.title)}">
+    <span class="ow" style="background:${OWN_BG[own]}" title="${own}">${own[0]}</span>
+    <span class="time">${esc(e.time || "--:--")}</span>
+    ${mine
+      ? `<button class="main" type="button" data-edit="${e.id}">${tag}${label}</button>`
+      : `<span class="main static">${tag}${label}</span>`}
+  </div>`;
+}
+const listHtml = (arr) => arr.length ? arr.map(rowHtml).join("") : `<p class="empty">Kosong.</p>`;
+
+function renderMonth(today) {
+  const c = state.cursor, y = c.getFullYear(), m = c.getMonth();
+  $("#range").textContent = `${BULAN[m]} ${y}`;
+  const first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+  let h = HARI_S.map((x) => `<span class="h">${x}</span>`).join("") + "<span></span>".repeat(off);
+  for (let d = 1; d <= n; d++) {
+    const s = `${y}-${pad(m + 1)}-${pad(d)}`, ev = eventsOn(s), k = ev.length;
+    const cls = [k >= 5 ? "r" : k >= 3 ? "y" : "", s === today ? "today" : "", s === state.selected ? "sel" : ""].join(" ");
+    const dots = [...new Set(ev.map((e) => e.category))].slice(0, 3).map((cat) => `<i class="dot" style="background:${DOT[cat] || DOT.Pribadi}"></i>`).join("");
+    h += `<button type="button" class="${cls}" data-day="${s}" aria-label="${d} ${BULAN[m]}, ${k} kegiatan">${d}<div class="dots">${dots}</div></button>`;
+  }
+  $("#view").innerHTML = `<div class="cal">${h}</div>`;
+  $("#day-title").textContent = longDate(state.selected);
+  $("#daylist").innerHTML = listHtml(eventsOn(state.selected));
+}
+
+function renderWeek(today) {
+  const s = startOfWeek(state.cursor), e = addDays(s, 6);
+  $("#range").textContent = `${s.getDate()} ${BULAN[s.getMonth()]} - ${e.getDate()} ${BULAN[e.getMonth()]} ${e.getFullYear()}`;
+  let h = "";
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(s, i), k = ymd(d);
+    h += `<div class="dayhead ${k === today ? "today" : ""}">${HARI[d.getDay()]} ${d.getDate()}</div>${listHtml(eventsOn(k))}`;
+  }
+  $("#view").innerHTML = h;
+}
+
+function renderAgenda(today) {
+  $("#range").textContent = "Yang akan datang";
+  const vis = visible();
+  const late = vis.filter((e) => !e.done && e.date < today && diffDays(today, e.date) <= 14).sort(byTime);
+  const up = vis.filter((e) => e.date >= today && diffDays(e.date, today) <= 60).sort(byTime);
+  let h = "";
+  if (late.length) h += `<div class="dayhead">Terlewat</div>${late.map(rowHtml).join("")}`;
+  const days = [...new Set(up.map((e) => e.date))];
+  for (const d of days) h += `<div class="dayhead ${d === today ? "today" : ""}">${longDate(d)}</div>${up.filter((e) => e.date === d).map(rowHtml).join("")}`;
+  $("#view").innerHTML = h || `<p class="empty">Belum ada kegiatan. Tulis satu di bawah.</p>`;
+}
+
+/* ---------- interaksi ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view],[data-day],[data-edit],[data-filter]");
+  if (!t) return;
+  if (t.dataset.filter) { state.filter = t.dataset.filter; render(); }
+  else if (t.dataset.view) { state.view = t.dataset.view; render(); }
+  else if (t.dataset.day) { state.selected = t.dataset.day; render(); }
+  else if (t.dataset.edit) { const ev = state.events.find((x) => x.id === t.dataset.edit); if (ev) openForm(ev); }
+});
+document.addEventListener("change", (e) => {
+  const id = e.target?.dataset?.done;
+  if (!id) return;
+  const ev = state.events.find((x) => x.id === id);
+  if (ev) { ev.done = e.target.checked; persist(); render(); }
+});
+function shift(dir) {
+  const c = state.cursor;
+  state.cursor = state.view === "week" ? addDays(c, 7 * dir) : new Date(c.getFullYear(), c.getMonth() + dir, 1);
+  render();
+}
+$("#prev").addEventListener("click", () => shift(-1));
+$("#next").addEventListener("click", () => shift(1));
+$("#now").addEventListener("click", () => { state.cursor = new Date(); state.selected = ymd(new Date()); render(); });
+
+/* ---------- form kegiatan ---------- */
+$("#f-cat").innerHTML = CATS.map((c) => `<option>${c}</option>`).join("");
+function openForm(ev) {
+  state.editing = ev.id || null;
+  $("#dlg-title").textContent = ev.id ? "Ubah kegiatan" : "Cek kegiatan";
+  $("#f-title").value = ev.title || "";
+  $("#f-date").value = ev.date || state.selected;
+  $("#f-time").value = ev.time || "";
+  $("#f-loc").value = ev.location || "";
+  $("#f-cat").value = ev.category || "Pribadi";
+  $("#f-dl").checked = !!ev.deadline;
+  $("#f-del").hidden = !ev.id;
+  $("#dlg").showModal();
+}
+$("#f-cancel").addEventListener("click", () => $("#dlg").close());
+$("#f-del").addEventListener("click", () => {
+  if (!state.editing || !confirm("Hapus kegiatan ini?")) return;
+  state.events = state.events.filter((x) => x.id !== state.editing);
+  persist(); $("#dlg").close(); render();
+});
+$("#ev-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const data = {
+    title: $("#f-title").value.trim(), date: $("#f-date").value, time: $("#f-time").value,
+    location: $("#f-loc").value.trim(), category: $("#f-cat").value, deadline: $("#f-dl").checked,
+  };
+  if (!data.title || !data.date) return;
+  if (state.editing) {
+    const ev = state.events.find((x) => x.id === state.editing);
+    if (ev) Object.assign(ev, data);
+  } else {
+    if (state.events.length >= 80) { $("#compose-note").textContent = "Demo penuh. Tekan Reset contoh dulu."; $("#dlg").close(); return; }
+    state.events.push({ id: uid(), ...data, owner: state.profile, done: false });
+  }
+  persist();
+  state.selected = data.date;
+  state.cursor = toDate(data.date);
+  if (state.filter !== "Keduanya" && state.filter !== state.profile) state.filter = state.profile;
+  $("#dlg").close();
+  $("#sentence").value = "";
+  $("#compose-note").textContent = "Tersimpan di browser ini.";
+  render();
+});
+
+/* ---------- ketik kalimat ---------- */
+let aiFail = "";
+async function aiParse(text) {
+  aiFail = "";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch("/api/parse", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, today: ymd(new Date()), demo: true }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { aiFail = r.status === 429 ? "batas demo AI per jam tercapai" : `kode ${r.status}`; return null; }
+    if (!j?.title) { aiFail = "balasan kosong"; return null; }
+    return j;
+  } catch (e) { aiFail = e?.name === "AbortError" ? "waktu habis" : "tidak tersambung"; return null; } finally { clearTimeout(timer); }
+}
+$("#compose").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#sentence").value.trim();
+  if (!text) { $("#compose-note").textContent = "Tulis dulu kegiatannya."; return; }
+  $("#compose-note").textContent = "Membaca kalimat...";
+  const ai = await aiParse(text);
+  $("#compose-note").textContent = ai ? "Dibaca AI. Cek lagi sebelum simpan." : `Dibaca otomatis (${aiFail}). Cek lagi sebelum simpan.`;
+  openForm(ai || parseSentence(text));
+});
+$("#manual").addEventListener("click", () => openForm({ date: state.selected, category: "Pribadi" }));
+/* ---------- masuk demo ---------- */
+$("#start").addEventListener("click", () => {
+  $("#intro").hidden = true;
+  $("#app").hidden = false;
+  $("#bar-demo").hidden = false;
+  document.body.classList.add("in-demo");
+  window.scrollTo(0, 0);
+  render();
+});
+$("#reset").addEventListener("click", () => {
+  if (!confirm("Kembalikan ke data contoh awal?")) return;
+  state.events = sample(); persist();
+  state.cursor = new Date(); state.selected = ymd(new Date());
+  render();
+});
+
+render();

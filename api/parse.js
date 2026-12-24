@@ -17,18 +17,36 @@ async function verifyUser(idToken) {
   return r.ok;
 }
 
+const hits = new Map();
+function limited(ip) {
+  const now = Date.now();
+  const arr = (hits.get(ip) || []).filter((t) => now - t < 3600e3);
+  if (arr.length >= 12) { hits.set(ip, arr); return true; }
+  arr.push(now); hits.set(ip, arr);
+  if (hits.size > 500) for (const [k, v] of hits) if (!v.some((t) => now - t < 3600e3)) hits.delete(k);
+  return false;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return res.status(501).json({ error: "no-key" });
-
-  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  if (!process.env.FIREBASE_API_KEY) return res.status(501).json({ error: "no-firebase-key" });
-  if (!(await verifyUser(token))) return res.status(401).json({ error: "auth" });
 
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
-  const text = String(body?.text || "").slice(0, 300);
+  const demo = body?.demo === true;
+
+  const apiKey = (demo && process.env.GEMINI_API_KEY_DEMO) || process.env.GEMINI_API_KEY;
+  if (!apiKey) return res.status(501).json({ error: "no-key" });
+
+  if (demo) {
+    const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "x").split(",")[0].trim();
+    if (limited(ip)) return res.status(429).json({ error: "limit" });
+  } else {
+    const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (!process.env.FIREBASE_API_KEY) return res.status(501).json({ error: "no-firebase-key" });
+    if (!(await verifyUser(token))) return res.status(401).json({ error: "auth" });
+  }
+
+  const text = String(body?.text || "").slice(0, demo ? 150 : 300);
   const today = String(body?.today || "").slice(0, 10);
   if (!text) return res.status(400).json({ error: "empty" });
 

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Demo | Laman Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@500;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<main class="desk">
+  <section id="intro" class="intro">
+    <div class="intro-blob" aria-hidden="true"></div>
+    <div class="brand"><span class="logo">l.</span><span class="brand-t"><b>Laman Studio</b><small>WEBSITE &amp; EDITING</small></span></div>
+    <div class="intro-body">
+      <p class="tag-demo">VERSI DEMO</p>
+      <h1 class="anton">Orbit</h1>
+      <p class="intro-p">Atur kegiatan cukup dengan mengetik satu kalimat. Coba langsung, tanpa daftar dan tanpa kata sandi.</p>
+      <button id="start" class="go" type="button">Coba demo sekarang</button>
+      <p class="intro-s">Data contoh. Yang kamu tambah hanya tersimpan di browser ini.</p>
+    </div>
+  </section>
+
+  <section id="app" hidden>
+    <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="paper">
+      <div class="topbar">
+        <span id="today-label" class="muted small"></span>
+        <button id="reset" class="link small" type="button">Reset contoh</button>
+      </div>
+      <h1 id="greet" class="hand big"></h1>
+      <p id="summary" class="summary"></p>
+      <p class="small muted lbl">Lihat jadwal</p>
+      <div class="tabs" id="filters" role="group" aria-label="Lihat jadwal">
+        <button class="tab" data-filter="Adit" type="button">Adit</button>
+        <button class="tab" data-filter="Jara" type="button">Jara</button>
+        <button class="tab" data-filter="Keduanya" type="button">Keduanya</button>
+      </div>
+
+      <div class="notes">
+        <div class="note yellow"><div class="small">DEADLINE TERDEKAT</div><div id="dl-big" class="hand huge">-</div><div id="dl-sub" class="small"></div></div>
+        <div class="note green"><div class="small">MINGGU INI</div><div id="wk-big" class="hand huge">0/0</div><div class="bar"><i id="wk-bar"></i></div></div>
+      </div>
+
+      <div class="viewbar">
+        <div class="tabs" role="tablist" aria-label="Tampilan">
+          <button class="tab" data-view="month" type="button">Bulan</button>
+          <button class="tab" data-view="week" type="button">Minggu</button>
+          <button class="tab" data-view="agenda" type="button">Agenda</button>
+        </div>
+        <div class="nav">
+          <button id="prev" class="icon" type="button" aria-label="Sebelumnya">&lsaquo;</button>
+          <button id="now" class="link small" type="button">Hari ini</button>
+          <button id="next" class="icon" type="button" aria-label="Berikutnya">&rsaquo;</button>
+        </div>
+      </div>
+      <h2 id="range" class="hand mid"></h2>
+      <div id="view"></div>
+
+      <div class="legend small">
+        <span><i class="dot" style="background:#378ADD"></i>Kuliah</span>
+        <span><i class="dot" style="background:#7F77DD"></i>BEM</span>
+        <span><i class="dot" style="background:#1D9E75"></i>Kerja web</span>
+        <span><i class="dot" style="background:#D85A30"></i>Pribadi</span>
+        <span><b class="hl y">padat</b> <b class="hl r">numpuk</b></span>
+        <span><i class="ow mini" style="background:#8FD3F4">R</i> Rani <i class="ow mini" style="background:#F4B6CF">D</i> Dimas</span>
+      </div>
+
+      <div id="daylist-wrap">
+        <h2 id="day-title" class="hand mid"></h2>
+        <div id="daylist"></div>
+      </div>
+
+      <form id="compose" class="compose">
+        <label for="sentence" class="small muted">Tulis kegiatan seperti biasa, lalu cek hasilnya sebelum disimpan.</label>
+        <div class="compose-row">
+          <input id="sentence" type="text" placeholder="rapat BEM besok jam 19.00 di sekre" autocomplete="off">
+          <button class="btn dark" type="submit" aria-label="Tambah kegiatan">+</button>
+        </div>
+        <div class="compose-foot">
+          <span id="compose-note" class="small muted" aria-live="polite"></span>
+          <button id="manual" class="link small" type="button">Isi manual</button>
+        </div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form id="ev-form" method="dialog">
+    <h2 id="dlg-title" class="hand mid">Kegiatan</h2>
+    <label for="f-title">Kegiatan</label>
+    <input id="f-title" required maxlength="120">
+    <div class="two">
+      <div><label for="f-date">Tanggal</label><input id="f-date" type="date" required></div>
+      <div><label for="f-time">Jam</label><input id="f-time" type="time"></div>
+    </div>
+    <label for="f-loc">Lokasi</label>
+    <input id="f-loc" maxlength="120">
+    <label for="f-cat">Kategori</label>
+    <select id="f-cat"></select>
+    <label class="check"><input id="f-dl" type="checkbox"> Ini deadline</label>
+    <div class="actions">
+      <button id="f-del" class="link danger" type="button" hidden>Hapus</button>
+      <span class="grow"></span>
+      <button id="f-cancel" class="btn" type="button">Batal</button>
+      <button class="btn dark" type="submit" id="f-save">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="wm" class="wm" aria-hidden="true"><span>l. Laman Studio</span></div>
+<div class="bar-demo" id="bar-demo" hidden>
+  <span>Demo oleh <b>Laman Studio</b></span>
+  <a href="https://ig.me/m/laman.studio_" target="_blank" rel="noopener">Pesan versi sendiri</a>
+</div>
+
+<script type="module" src="demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+.intro{position:relative;overflow:hidden;background:#F4F7FF;color:#0B1A3F;border-radius:12px;border:1px solid #C9DBF8;padding:22px 20px;min-height:calc(100vh - 28px);display:flex;flex-direction:column;justify-content:space-between}
+.intro[hidden]{display:none}
+.intro-blob{position:absolute;right:-90px;top:-90px;width:240px;height:240px;border-radius:50%;background:#C9DBF8}
+.brand{position:relative;display:flex;align-items:center;gap:10px}
+.logo{font-family:Arial,Helvetica,sans-serif;width:34px;height:34px;background:#111;color:#fff;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.brand-t{display:flex;flex-direction:column;line-height:1.15}
+.brand-t b{font-size:15px}
+.brand-t small{font-size:10px;letter-spacing:1.5px;color:#1B62DB}
+.intro-body{position:relative;padding-bottom:12px}
+.tag-demo{font-size:12px;letter-spacing:2px;color:#1B62DB;margin:0 0 6px}
+.anton{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:72px;line-height:1;margin:0 0 10px;letter-spacing:1px}
+.intro-p{font-size:15px;line-height:1.55;color:#3B4A6B;margin:0 0 20px}
+.go{width:100%;border:0;background:#1B62DB;color:#fff;font:inherit;font-weight:700;font-size:16px;border-radius:10px;padding:14px;cursor:pointer}
+.go:hover{background:#154fb3}
+.intro-s{font-size:12px;color:#5C6B8C;text-align:center;margin:12px 0 0}
+.wm{position:fixed;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;z-index:5}
+.wm span{font-family:Arial,Helvetica,sans-serif;transform:rotate(-24deg);font-weight:700;font-size:clamp(28px,9vw,54px);white-space:nowrap;color:rgba(27,98,219,.13)}
+.bar-demo{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0B1A3F;color:#C9DBF8;padding:9px 14px;font-size:12px}
+.bar-demo[hidden]{display:none}
+.bar-demo b{color:#fff}
+.bar-demo a{background:#1B62DB;color:#fff;text-decoration:none;font-weight:700;border-radius:6px;padding:6px 12px;white-space:nowrap}
+body.in-demo{padding-bottom:56px}
+body.in-demo .wm{display:flex}
