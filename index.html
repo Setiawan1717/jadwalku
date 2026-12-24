@@ -42,6 +42,11 @@
         <span><button id="switch" class="link small" type="button">Ganti profil</button> <button id="logout" class="link small" type="button">Keluar</button></span>
       </div>
       <h1 id="greet" class="hand big"></h1>
+      <div class="tabs maintabs" role="group" aria-label="Bagian">
+        <button class="tab" data-pane="jadwal" type="button">Jadwal</button>
+        <button class="tab" data-pane="notes" type="button">Notulen</button>
+      </div>
+      <div id="pane-jadwal">
       <p id="summary" class="summary"></p>
       <div class="notifbar">
         <button id="notif" class="link small" type="button">Nyalakan pengingat</button>
@@ -101,6 +106,23 @@
           <button id="manual" class="link small" type="button">Isi manual</button>
         </div>
       </form>
+      </div>
+
+      <div id="pane-notes" hidden>
+        <div class="compose-row">
+          <input id="n-search" type="search" placeholder="Cari catatan..." autocomplete="off" aria-label="Cari catatan">
+          <button id="n-new" class="btn dark" type="button" style="width:auto;padding:0 14px;font-size:14px">+ Baru</button>
+        </div>
+        <div id="n-list"></div>
+        <form id="n-ask" class="compose">
+          <label for="n-q" class="small muted">Ada yang mau ditanyakan? AI menjawab dari catatan di atas.</label>
+          <div class="compose-row">
+            <input id="n-q" type="text" placeholder="pemateri acara ini siapa ya?" autocomplete="off" maxlength="300">
+            <button class="btn dark" type="submit" style="width:auto;padding:0 14px;font-size:14px">Tanya</button>
+          </div>
+          <div id="n-ans" class="n-ans" aria-live="polite" hidden></div>
+        </form>
+      </div>
     </div>
   </section>
 </main>
@@ -124,6 +146,26 @@
       <span class="grow"></span>
       <button id="f-cancel" class="btn" type="button">Batal</button>
       <button class="btn dark" type="submit" id="f-save">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ndlg">
+  <form id="n-form" method="dialog">
+    <h2 id="ndlg-title" class="hand mid">Catatan</h2>
+    <label for="n-title">Judul</label>
+    <input id="n-title" required maxlength="120" placeholder="Rapat BEM">
+    <div class="two">
+      <div><label for="n-date">Tanggal</label><input id="n-date" type="date" required></div>
+      <div><label for="n-cat">Kategori</label><select id="n-cat"></select></div>
+    </div>
+    <label for="n-text">Isi catatan</label>
+    <textarea id="n-text" rows="9" required maxlength="8000" placeholder="Pemateri: A&#10;Dana konsumsi disetujui..."></textarea>
+    <div class="actions">
+      <button id="n-del" class="link danger" type="button" hidden>Hapus</button>
+      <span class="grow"></span>
+      <button id="n-cancel" class="btn" type="button">Batal</button>
+      <button class="btn dark" type="submit">Simpan</button>
     </div>
   </form>
 </dialog>

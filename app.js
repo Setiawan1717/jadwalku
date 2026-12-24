@@ -25,7 +25,7 @@ const ownerOf = (e) => (NAMES.includes(e.owner) ? e.owner : "Adit");
 function loadProfile() { try { const p = localStorage.getItem("jadwalku_profile"); return NAMES.includes(p) ? p : null; } catch { return null; } }
 function saveProfile(p) { try { if (p) localStorage.setItem("jadwalku_profile", p); else localStorage.removeItem("jadwalku_profile"); } catch { /* abaikan */ } }
 
-const state = { user: null, events: [], view: "month", cursor: new Date(), selected: ymd(new Date()), unsub: null, editing: null, profile: loadProfile(), filter: "Keduanya" };
+const state = { user: null, events: [], notes: [], pane: "jadwal", nunsub: null, nediting: null, nq: "", view: "month", cursor: new Date(), selected: ymd(new Date()), unsub: null, editing: null, profile: loadProfile(), filter: "Keduanya" };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("ISI")) {
   const w = $("#warn");
@@ -69,8 +69,13 @@ $("#switch").addEventListener("click", () => { state.profile = null; saveProfile
 onAuthStateChanged(auth, (user) => {
   state.user = user;
   if (state.unsub) { state.unsub(); state.unsub = null; }
+  if (state.nunsub) { state.nunsub(); state.nunsub = null; }
   screens();
-  if (!user) { state.events = []; return; }
+  if (!user) { state.events = []; state.notes = []; return; }
+  state.nunsub = onSnapshot(collection(db, "users", user.uid, "notes"), (snap) => {
+    state.notes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderNotes();
+  }, () => { /* abaikan */ });
   state.unsub = onSnapshot(collection(db, "users", user.uid, "events"), (snap) => {
     state.events = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     render();
@@ -116,6 +121,9 @@ function render() {
   $("#wk-big").textContent = `${wd}/${wk.length}`;
   $("#wk-bar").style.width = wk.length ? `${Math.round((wd / wk.length) * 100)}%` : "0%";
 
+  document.querySelectorAll("[data-pane]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.pane === state.pane)));
+  $("#pane-jadwal").hidden = state.pane !== "jadwal";
+  $("#pane-notes").hidden = state.pane !== "notes";
   document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === state.view)));
   $("#daylist-wrap").hidden = state.view !== "month";
   if (state.view === "month") renderMonth(today);
@@ -179,9 +187,11 @@ function renderAgenda(today) {
 
 /* ---------- interaksi ---------- */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-view],[data-day],[data-edit],[data-filter],[data-profile]");
+  const t = e.target.closest("[data-view],[data-day],[data-edit],[data-filter],[data-profile],[data-pane],[data-nedit]");
   if (!t) return;
-  if (t.dataset.profile) { state.profile = t.dataset.profile; state.filter = "Keduanya"; saveProfile(state.profile); screens(); render(); }
+  if (t.dataset.pane) { state.pane = t.dataset.pane; render(); renderNotes(); }
+  else if (t.dataset.nedit) { const n = state.notes.find((x) => x.id === t.dataset.nedit); if (n) openNote(n); }
+  else if (t.dataset.profile) { state.profile = t.dataset.profile; state.filter = "Keduanya"; saveProfile(state.profile); screens(); render(); }
   else if (t.dataset.filter) { state.filter = t.dataset.filter; render(); }
   else if (t.dataset.view) { state.view = t.dataset.view; render(); }
   else if (t.dataset.day) { state.selected = t.dataset.day; render(); }
@@ -270,6 +280,84 @@ $("#compose").addEventListener("submit", async (e) => {
   openForm(ai || parseSentence(text));
 });
 $("#manual").addEventListener("click", () => openForm({ date: state.selected, category: "Pribadi" }));
+
+
+/* ---------- notulen ---------- */
+$("#n-cat").innerHTML = CATS.map((c) => `<option>${c}</option>`).join("");
+const noteOwner = (n) => (NAMES.includes(n.owner) ? n.owner : "Adit");
+const notesSorted = () => [...state.notes].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0));
+function renderNotes() {
+  if (!state.user || !state.profile) return;
+  const q = state.nq.trim().toLowerCase();
+  const list = notesSorted().filter((n) => !q || `${n.title} ${n.text} ${n.category}`.toLowerCase().includes(q));
+  $("#n-list").innerHTML = list.length ? list.map((n) => {
+    const own = noteOwner(n), mine = own === state.profile;
+    return `<details class="note-item">
+      <summary>
+        <div class="nt"><b>${esc(n.title)}</b> <span class="tag" style="background:${TAGBG[n.category] || TAGBG.Pribadi}">${esc(n.category)}</span></div>
+        <div class="nm">${esc(longDate(n.date))} · ${own}</div>
+        <div class="pv">${esc(n.text)}</div>
+      </summary>
+      <div class="note-body">${esc(n.text)}</div>
+      ${mine ? `<button class="link small" type="button" data-nedit="${n.id}">Ubah</button>` : ""}
+    </details>`;
+  }).join("") : `<p class="empty">${state.notes.length ? "Tidak ada yang cocok." : "Belum ada catatan. Tekan + Baru."}</p>`;
+}
+$("#n-search").addEventListener("input", (e) => { state.nq = e.target.value; renderNotes(); });
+function openNote(n) {
+  state.nediting = n.id || null;
+  $("#ndlg-title").textContent = n.id ? "Ubah catatan" : "Catatan baru";
+  $("#n-title").value = n.title || "";
+  $("#n-date").value = n.date || ymd(new Date());
+  $("#n-cat").value = n.category || "Pribadi";
+  $("#n-text").value = n.text || "";
+  $("#n-del").hidden = !n.id;
+  $("#ndlg").showModal();
+}
+$("#n-new").addEventListener("click", () => openNote({ category: "BEM" }));
+$("#n-cancel").addEventListener("click", () => $("#ndlg").close());
+$("#n-del").addEventListener("click", async () => {
+  if (!state.nediting || !confirm("Hapus catatan ini?")) return;
+  try { await deleteDoc(doc(db, "users", state.user.uid, "notes", state.nediting)); $("#ndlg").close(); }
+  catch { alert("Gagal menghapus. Coba lagi."); }
+});
+$("#n-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = { title: $("#n-title").value.trim(), date: $("#n-date").value, category: $("#n-cat").value, text: $("#n-text").value.trim() };
+  if (!data.title || !data.date || !data.text) return;
+  try {
+    if (state.nediting) await updateDoc(doc(db, "users", state.user.uid, "notes", state.nediting), data);
+    else await addDoc(collection(db, "users", state.user.uid, "notes"), { ...data, owner: state.profile, createdAt: Date.now() });
+    $("#ndlg").close();
+  } catch { alert("Gagal menyimpan. Cek koneksi lalu coba lagi."); }
+});
+$("#n-ask").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const question = $("#n-q").value.trim();
+  const box = $("#n-ans");
+  if (!question) return;
+  box.hidden = false;
+  box.textContent = "Mencari di catatan...";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const token = await state.user.getIdToken();
+    const notes = notesSorted().slice(0, 80).map((n) => ({ title: n.title, date: n.date, owner: noteOwner(n), category: n.category, text: n.text }));
+    const r = await fetch("/api/ask", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ question, today: ymd(new Date()), notes }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { box.textContent = r.status === 404 ? "Fungsi tanya tidak ada di alamat ini. Buka lewat alamat Vercel." : `AI gagal menjawab (kode ${r.status}${j.status ? "/" + j.status : ""}). Coba lagi.`; return; }
+    const shown = notes;
+    const src = (j.sources || []).map((i) => shown[i - 1]).filter(Boolean).map((n) => `${n.title}, ${longDate(n.date)}`);
+    box.innerHTML = "";
+    box.append(document.createTextNode(j.answer));
+    if (src.length) { const s = document.createElement("span"); s.className = "src"; s.textContent = "Sumber: " + src.join(" · "); box.append(s); }
+  } catch (err) { box.textContent = err?.name === "AbortError" ? "Waktu habis. Coba lagi." : "Tidak tersambung. Cek koneksi."; }
+  finally { clearTimeout(timer); }
+});
 
 /* ---------- pengingat (notifikasi) ---------- */
 const PUSH_KEY = "jadwalku_push_token";

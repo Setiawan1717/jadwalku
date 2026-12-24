@@ -77,3 +77,16 @@ dialog::backdrop{background:rgba(43,42,51,.45)}
 .row input[type=checkbox]:disabled{opacity:.4}
 #filters{margin-bottom:12px}
 .notifbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:-6px 0 12px}
+
+.maintabs{margin:10px 0 4px}
+textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--ink);border-radius:6px;padding:8px 10px;width:100%;resize:vertical}
+.note-item{border-bottom:1px dashed var(--line);padding:10px 0}
+.note-item summary{cursor:pointer;list-style:none}
+.note-item summary::-webkit-details-marker{display:none}
+.note-item .nt{font-size:14px}
+.note-item .nm{font-size:11px;color:var(--mute)}
+.note-item .pv{font-size:12px;margin-top:3px;color:#4a4752;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.note-item[open] .pv{display:none}
+.note-body{white-space:pre-wrap;margin:8px 0 6px;font-size:13px;line-height:1.6}
+.n-ans{background:var(--hy);border-radius:4px;padding:10px;margin-top:8px;white-space:pre-wrap}
+.n-ans .src{display:block;font-size:11px;margin-top:6px;color:#5a5000}
